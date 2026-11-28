@@ -1,15 +1,3 @@
-#!/bin/bash
-# ──────────────────────────────────────────────────────────────
-# tunnel.sh — Plannio dev tunnel
-#
-# Levantamos dos tunels de cloudflared:
-#   • Puerto 8000 → App Laravel
-#   • Puerto 8080 → Reverb (WebSockets)
-#
-# Actualizamos el archivo .env con el host de Reverb automáticamente y
-# lo restauramos a localhost cuando cerramos con Ctrl+C.
-# ──────────────────────────────────────────────────────────────
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="$SCRIPT_DIR/.env"
 
@@ -25,19 +13,16 @@ echo -e "${BLUE}║       Plannio — Dev Tunnel Setup       ║${NC}"
 echo -e "${BLUE}╚════════════════════════════════════════╝${NC}"
 echo ""
 
-# ── Verificación cloudflared ──────────────────────────────────────
 if ! command -v cloudflared &> /dev/null; then
-    echo -e "${RED}❌ cloudflared no encontrado.${NC}"
+    echo -e "${RED} cloudflared no encontrado.${NC}"
     echo "   Instálalo con:"
     echo "   brew install cloudflared"
     exit 1
 fi
 
-# ── Archivos temporales de log ─────────────────────────────────
 LOG_APP=$(mktemp)
 LOG_REVERB=$(mktemp)
 
-# ── Cleanup al salir ───────────────────────────────────────────
 cleanup() {
     echo ""
     echo -e "${YELLOW}⏹  Cerrando tunnels...${NC}"
@@ -45,27 +30,24 @@ cleanup() {
     wait "$PID_APP" "$PID_REVERB" 2>/dev/null
     rm -f "$LOG_APP" "$LOG_REVERB"
 
-    # Restaurar .env a valores locales
     sed -i '' \
         -e 's|^REVERB_HOST=.*|REVERB_HOST="localhost"|' \
         -e 's|^REVERB_PORT=.*|REVERB_PORT=8080|' \
         -e 's|^REVERB_SCHEME=.*|REVERB_SCHEME=http|' \
         "$ENV_FILE"
 
-    echo -e "${GREEN}✅ .env restaurado a localhost.${NC}"
+    echo -e "${GREEN} .env restaurado a localhost.${NC}"
     echo ""
     exit 0
 }
 trap cleanup SIGINT SIGTERM
 
-# ── Lanzar tunnels en background ──────────────────────────────
 echo -e "⏳ Iniciando tunnels (puede tardar ~10 s)..."
 cloudflared tunnel --url http://localhost:8000 > "$LOG_APP"   2>&1 &
 PID_APP=$!
 cloudflared tunnel --url http://localhost:8080 > "$LOG_REVERB" 2>&1 &
 PID_REVERB=$!
 
-# ── Esperar a que aparezcan las URLs ──────────────────────────
 get_tunnel_url() {
     local logfile=$1
     local url=""
@@ -82,7 +64,7 @@ URL_APP=$(get_tunnel_url "$LOG_APP")
 URL_REVERB=$(get_tunnel_url "$LOG_REVERB")
 
 if [[ -z "$URL_APP" || -z "$URL_REVERB" ]]; then
-    echo -e "${RED}❌ No se pudieron obtener las URLs de cloudflared.${NC}"
+    echo -e "${RED} No se pudieron obtener las URLs de cloudflared.${NC}"
     echo "   Asegúrate de tener conexión a internet y vuelve a intentarlo."
     cleanup
     exit 1
@@ -90,19 +72,17 @@ fi
 
 REVERB_HOST=$(echo "$URL_REVERB" | sed 's|https://||')
 
-# ── Actualizar .env ────────────────────────────────────────────
 sed -i '' \
     -e "s|^REVERB_HOST=.*|REVERB_HOST=\"$REVERB_HOST\"|" \
     -e 's|^REVERB_PORT=.*|REVERB_PORT=443|' \
     -e 's|^REVERB_SCHEME=.*|REVERB_SCHEME=https|' \
     "$ENV_FILE"
 
-# ── Output ─────────────────────────────────────────────────────
 echo ""
-echo -e "${GREEN}✅ Tunnels activos${NC}"
+echo -e "${GREEN} Tunnels activos${NC}"
 echo "────────────────────────────────────────────────"
-echo -e "  🌐 App     → ${BLUE}${URL_APP}${NC}"
-echo -e "  🔌 Reverb  → ${BLUE}${URL_REVERB}${NC}"
+echo -e " App     → ${BLUE}${URL_APP}${NC}"
+echo -e " Reverb  → ${BLUE}${URL_REVERB}${NC}"
 echo ""
 echo -e "${YELLOW}📝 .env actualizado:${NC}"
 echo "   REVERB_HOST=\"$REVERB_HOST\""
@@ -121,5 +101,4 @@ echo "────────────────────────�
 echo "   Ctrl+C para cerrar tunnels y restaurar .env"
 echo ""
 
-# ── Mantener vivo ─────────────────────────────────────────────
 wait "$PID_APP" "$PID_REVERB"

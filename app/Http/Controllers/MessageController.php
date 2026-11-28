@@ -36,7 +36,7 @@ class MessageController extends Controller
                 try {
                     $message->content = Crypt::decryptString($message->content);
                 } catch (\Exception $e) {
-                    $message->content = "⚠️ Mensaje Cifrado no disponible.";
+                    $message->content = "Mensaje Cifrado no disponible.";
                 }
             }
             return $message;
